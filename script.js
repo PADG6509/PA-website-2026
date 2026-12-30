@@ -437,7 +437,15 @@
   var btn = form.querySelector('button[type="submit"]');
   var ts = form.querySelector('input[name="ts"]');
   var langField = form.querySelector('input[name="lang"]');
-  if (ts) ts.value = Date.now();
+  // anti-spam token: send.php requires ts + chk (set only by this script)
+  function stamp() {
+    if (!ts) return;
+    ts.value = String(Date.now());
+    var c = form.querySelector('input[name="chk"]');
+    if (!c) { c = document.createElement("input"); c.type = "hidden"; c.name = "chk"; form.appendChild(c); }
+    c.value = ts.value.split("").reverse().join("") + "pa";
+  }
+  stamp();
   function lang() { return document.documentElement.lang === "en" || /[?&]lang=en/.test(location.search) ? "en" : "sr"; }
   var T = {
     sending: { en: "Sending…", sr: "Slanje…" },
@@ -445,6 +453,8 @@
                sr: "Hvala — Vaša poruka je poslata. Odgovorićemo Vam u najkraćem roku." },
     invalid: { en: "Please fill in your name, a valid email address and the message.",
                sr: "Molimo Vas da unesete ime, ispravnu e-mail adresu i poruku." },
+    links:   { en: "Please send your message without web links.",
+               sr: "Molimo Vas da poruku pošaljete bez linkova." },
     fail:    { en: "The message could not be sent. Please write to us directly at proanalytica@proanalytica.com.",
                sr: "Poruka nije poslata. Molimo Vas da nam pišete direktno na proanalytica@proanalytica.com." }
   };
@@ -456,6 +466,7 @@
   // Fallback without JS: send.php redirects back with ?sent=1 / ?error=...
   if (/[?&]sent=1/.test(location.search)) show("ok", "ok");
   else if (/[?&]error=invalid/.test(location.search)) show("error", "invalid");
+  else if (/[?&]error=links/.test(location.search)) show("error", "links");
   else if (/[?&]error=/.test(location.search)) show("error", "fail");
 
   form.addEventListener("submit", function (e) {
@@ -470,8 +481,8 @@
     })
       .then(function (r) { return r.json().catch(function () { return { ok: false, error: "mail" }; }); })
       .then(function (res) {
-        if (res.ok) { form.reset(); if (ts) ts.value = Date.now(); show("ok", "ok"); }
-        else show("error", res.error === "invalid" ? "invalid" : "fail");
+        if (res.ok) { form.reset(); stamp(); show("ok", "ok"); }
+        else show("error", res.error === "invalid" ? "invalid" : (res.error === "links" ? "links" : "fail"));
       })
       .catch(function () { show("error", "fail"); })
       .then(function () { btn.disabled = false; btn.textContent = label; });
